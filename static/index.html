@@ -1,0 +1,1566 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HR 简历审查与筛选系统</title>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: { 50:'#eff6ff',100:'#dbeafe',200:'#bfdbfe',300:'#93c5fd',400:'#60a5fa',500:'#3b82f6',600:'#2563eb',700:'#1d4ed8',800:'#1e40af',900:'#1e3a8a' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    [v-cloak] { display: none; }
+    .fade-enter-active, .fade-leave-active { transition: opacity 0.2s; }
+    .fade-enter-from, .fade-leave-to { opacity: 0; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner { animation: spin 1s linear infinite; }
+    .page-thumb { transition: all 0.15s ease; }
+    .page-thumb:hover { transform: scale(1.03); }
+    .page-thumb.active { box-shadow: 0 0 0 2px #3b82f6; }
+    .score-bar { transition: width 0.6s ease-out; }
+  </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+<div id="app" v-cloak>
+
+  <!-- 顶部导航 -->
+  <nav class="bg-white border-b border-gray-200 shadow-sm sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between">
+      <div class="flex items-center gap-2 cursor-pointer" @click="navigate('upload')">
+        <svg class="w-7 h-7 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+        <span class="text-lg font-bold text-gray-800">HR 简历审查系统</span>
+      </div>
+      <div class="flex items-center gap-3">
+        <button @click="navigate('upload')" :class="['text-sm px-3 py-1.5 rounded-lg transition', state.currentView === 'upload' ? 'bg-primary-50 text-primary-700 font-medium' : 'text-gray-600 hover:text-primary-600']">单份审查</button>
+        <button @click="navigate('screening')" :class="['text-sm px-3 py-1.5 rounded-lg transition', state.currentView === 'screening' ? 'bg-primary-50 text-primary-700 font-medium' : 'text-gray-600 hover:text-primary-600']">批量筛选</button>
+        <button @click="navigate('talent-pool')" :class="['text-sm px-3 py-1.5 rounded-lg transition', state.currentView === 'talent-pool' ? 'bg-primary-50 text-primary-700 font-medium' : 'text-gray-600 hover:text-primary-600']">人才库</button>
+        <button @click="navigate('tasks')" :class="['text-sm px-3 py-1.5 rounded-lg transition', state.currentView === 'tasks' ? 'bg-primary-50 text-primary-700 font-medium' : 'text-gray-600 hover:text-primary-600']">审查记录</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- 通知条 -->
+  <div v-if="notification.show" :class="['fixed top-16 left-1/2 -translate-x-1/2 z-[100] px-5 py-2.5 rounded-lg shadow-lg text-sm text-white transition-all', notification.type === 'error' ? 'bg-red-500' : notification.type === 'success' ? 'bg-green-500' : 'bg-amber-500']">
+    {{ notification.message }}
+  </div>
+
+  <!-- ========== 单份审查上传视图 ========== -->
+  <div v-if="state.currentView === 'upload'" class="max-w-3xl mx-auto px-4 py-10">
+    <h1 class="text-2xl font-bold text-gray-800 mb-2">单份简历审查</h1>
+    <p class="text-sm text-gray-400 mb-8">AI 自动审查简历中的错别字、格式问题、逻辑漏洞、敏感信息泄露</p>
+
+    <!-- 文件上传区域 -->
+    <div class="mb-8">
+      <div class="bg-gray-50 rounded-xl p-8 border-2 border-dashed transition-all"
+           :class="state.uploadDragOver ? 'border-primary-500 bg-primary-50' : 'border-gray-300'"
+           @dragover.prevent="state.uploadDragOver = true"
+           @dragleave.prevent="state.uploadDragOver = false"
+           @drop.prevent="handleDrop">
+        <div class="text-center">
+          <div class="text-4xl mb-3">📄</div>
+          <h3 class="text-base font-semibold text-gray-700 mb-1">拖拽文件到此处或点击选择</h3>
+          <p class="text-xs text-gray-400 mb-4">支持 .docx / .pdf 格式，最大 50MB</p>
+
+          <div v-if="!state.uploadFile">
+            <label class="px-5 py-2.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition cursor-pointer text-sm font-medium inline-block">
+              选择文件
+              <input type="file" accept=".docx,.pdf" @change="e => state.uploadFile = e.target.files[0]" class="hidden" />
+            </label>
+          </div>
+
+          <div v-else class="flex items-center justify-center gap-3">
+            <div class="flex items-center gap-2 bg-white px-4 py-2 rounded-lg border border-gray-200">
+              <svg class="w-4 h-4 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+              <span class="text-sm text-gray-700 font-medium">{{ state.uploadFile.name }}</span>
+              <span class="text-xs text-gray-400">({{ formatFileSize(state.uploadFile.size) }})</span>
+              <button @click="state.uploadFile = null" class="text-gray-400 hover:text-red-500 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 提交 -->
+    <button @click="submitReview" :disabled="!state.uploadFile || state.isSubmitting"
+            :class="['w-full py-3 rounded-xl text-white font-semibold text-base transition', state.uploadFile && !state.isSubmitting ? 'bg-primary-600 hover:bg-primary-700 cursor-pointer' : 'bg-gray-300 cursor-not-allowed']">
+      <span v-if="state.isSubmitting" class="inline-flex items-center gap-2">
+        <svg class="w-4 h-4 spinner" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+        提交中...
+      </span>
+      <span v-else>开始审查</span>
+    </button>
+  </div>
+
+  <!-- ========== 批量筛选视图 ========== -->
+  <div v-if="state.currentView === 'screening'" class="max-w-5xl mx-auto px-4 py-10">
+
+    <!-- 筛选上传 -->
+    <div v-if="!state.screeningBatchId">
+      <h1 class="text-2xl font-bold text-gray-800 mb-2">批量简历筛选</h1>
+      <p class="text-sm text-gray-400 mb-8">上传多份简历，AI 自动提取信息并按条件筛选，通过者可加入人才库</p>
+
+      <!-- 筛选条件 -->
+      <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+        <h3 class="text-sm font-semibold text-gray-700 mb-4">筛选条件</h3>
+        <!-- 目标岗位 -->
+        <div class="flex items-end gap-3 mb-2">
+          <div class="flex-1">
+            <label class="block text-xs text-gray-500 mb-1">目标岗位（可选）</label>
+            <select v-model="state.selectedPosition" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-300 focus:border-primary-300 outline-none">
+              <option value="">不指定岗位</option>
+              <option v-for="pos in state.availablePositions" :key="pos.name" :value="pos.name">{{ pos.name }}</option>
+            </select>
+          </div>
+          <button @click="state.showCreatePosition = !state.showCreatePosition" class="text-xs text-primary-600 hover:text-primary-800 font-medium whitespace-nowrap pb-2">
+            {{ state.showCreatePosition ? '收起' : '+ 新建岗位' }}
+          </button>
+        </div>
+        <!-- 岗位列表（编辑/删除） -->
+        <div v-if="state.availablePositions.length" class="mb-4 flex flex-wrap gap-2">
+          <div v-for="pos in state.availablePositions" :key="pos.name"
+               :class="['flex items-center gap-1 px-2.5 py-1 rounded-full text-xs border transition cursor-pointer',
+                         state.selectedPosition === pos.name ? 'bg-primary-50 border-primary-300 text-primary-700' : 'bg-white border-gray-200 text-gray-600 hover:border-primary-200']">
+            <span @click="state.selectedPosition = pos.name">{{ pos.name }}</span>
+            <button @click.stop="editPosition(pos)" class="text-gray-400 hover:text-primary-600 ml-0.5" title="编辑">
+              <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+            </button>
+            <button v-if="pos.is_custom" @click.stop="deletePosition(pos.name, true)" class="text-gray-400 hover:text-red-500 ml-0.5" title="删除">
+              <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
+        <!-- 新建/编辑岗位表单 -->
+        <div v-if="state.showCreatePosition" class="bg-gray-50 rounded-lg p-4 mb-4 border border-gray-100">
+          <div class="text-sm font-medium text-gray-700 mb-3">{{ state.editingPositionName ? '编辑岗位' : '新建岗位' }}</div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-gray-500 mb-1">岗位名称 *</label>
+              <input type="text" v-model="state.newPosition.name" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" placeholder="如：Go开发工程师" />
+            </div>
+            <div>
+              <label class="block text-xs text-gray-500 mb-1">必备技能（逗号分隔）</label>
+              <input type="text" v-model="state.newPosition.required_skills" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" placeholder="如：Go, gRPC" />
+            </div>
+            <div>
+              <label class="block text-xs text-gray-500 mb-1">加分技能（逗号分隔）</label>
+              <input type="text" v-model="state.newPosition.preferred_skills" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" placeholder="如：Kubernetes" />
+            </div>
+            <div>
+              <label class="block text-xs text-gray-500 mb-1">关键词（逗号分隔）</label>
+              <input type="text" v-model="state.newPosition.keywords" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" placeholder="如：Go, 微服务" />
+            </div>
+            <div>
+              <label class="block text-xs text-gray-500 mb-1">最低学历</label>
+              <select v-model="state.newPosition.min_education" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm">
+                <option value="">不限</option>
+                <option value="本科">本科</option>
+                <option value="硕士">硕士</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-gray-500 mb-1">最低工作年限</label>
+              <input type="number" v-model.number="state.newPosition.min_work_years" min="0" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
+            </div>
+          </div>
+          <div class="mt-3 flex justify-end gap-2">
+            <button v-if="state.editingPositionName" @click="cancelEditPosition" class="text-sm text-gray-500 px-4 py-1.5 rounded-lg hover:bg-gray-100 transition">取消</button>
+            <button @click="createPosition" class="text-sm bg-primary-600 text-white px-4 py-1.5 rounded-lg hover:bg-primary-700 transition">{{ state.editingPositionName ? '更新岗位' : '保存岗位' }}</button>
+          </div>
+        </div>
+        <!-- 基本条件 -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div>
+            <label class="block text-xs text-gray-500 mb-1">实习经历</label>
+            <select v-model="state.screeningCriteria.internship_required" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-300 focus:border-primary-300 outline-none">
+              <option value="optional">不要求</option>
+              <option value="required">必须要有</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-gray-500 mb-1">工作经历</label>
+            <select v-model="state.screeningCriteria.work_experience_required" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-300 focus:border-primary-300 outline-none">
+              <option value="optional">不要求</option>
+              <option value="required">必须要有</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-gray-500 mb-1">最低工作年限</label>
+            <input type="number" v-model.number="state.screeningCriteria.min_work_years" min="0" step="0.5" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-300 focus:border-primary-300 outline-none" placeholder="0" />
+          </div>
+          <div>
+            <label class="block text-xs text-gray-500 mb-1">最低学历</label>
+            <select v-model="state.screeningCriteria.min_education" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-300 focus:border-primary-300 outline-none">
+              <option value="">不限</option>
+              <option value="大专">大专</option>
+              <option value="本科">本科</option>
+              <option value="硕士">硕士</option>
+              <option value="博士">博士</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-gray-500 mb-1">第一学历院校层级</label>
+            <select v-model="state.screeningCriteria.first_degree_tier" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-300 focus:border-primary-300 outline-none">
+              <option value="any">不限</option>
+              <option value="211">211及以上</option>
+              <option value="985">985</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-gray-500 mb-1">最高学历院校层级</label>
+            <select v-model="state.screeningCriteria.highest_degree_tier" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-300 focus:border-primary-300 outline-none">
+              <option value="any">不限</option>
+              <option value="211">211及以上</option>
+              <option value="985">985</option>
+            </select>
+          </div>
+        </div>
+        <div class="mt-4">
+          <label class="block text-xs text-gray-500 mb-1">关键词（逗号分隔）</label>
+          <input type="text" v-model="state.screeningKeywords" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-300 focus:border-primary-300 outline-none" placeholder="如：Java，Python，项目管理" />
+        </div>
+        <div class="mt-4">
+          <label class="block text-xs text-gray-500 mb-1">并发数（同时处理的简历份数）</label>
+          <input type="number" v-model.number="state.screeningMaxWorkers" min="1" max="50" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-300 focus:border-primary-300 outline-none" placeholder="5" />
+          <p class="text-xs text-gray-400 mt-1">建议设为简历总数，让所有简历同时处理（qwen-plus 支持高并发）</p>
+        </div>
+      </div>
+
+      <!-- 多文件上传 -->
+      <div class="mb-6">
+        <div class="bg-gray-50 rounded-xl p-8 border-2 border-dashed transition-all"
+             :class="state.batchDragOver ? 'border-primary-500 bg-primary-50' : 'border-gray-300'"
+             @dragover.prevent="state.batchDragOver = true"
+             @dragleave.prevent="state.batchDragOver = false"
+             @drop.prevent="handleBatchDrop">
+          <div class="text-center">
+            <div class="text-4xl mb-3">📁</div>
+            <h3 class="text-base font-semibold text-gray-700 mb-1">拖拽多份简历到此处</h3>
+            <p class="text-xs text-gray-400 mb-4">支持 .docx / .pdf，可一次上传多份</p>
+
+            <label class="px-5 py-2.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition cursor-pointer text-sm font-medium inline-block">
+              选择文件
+              <input type="file" accept=".docx,.pdf" multiple @change="handleBatchSelect" class="hidden" />
+            </label>
+
+            <div v-if="state.batchFiles.length > 0" class="mt-5">
+              <p class="text-sm text-gray-600 mb-2">已选择 {{ state.batchFiles.length }} 份简历：</p>
+              <div class="flex flex-wrap gap-2 justify-center max-h-40 overflow-y-auto">
+                <span v-for="(f, i) in state.batchFiles" :key="i" class="inline-flex items-center gap-1 bg-white px-3 py-1.5 rounded-lg border border-gray-200 text-sm text-gray-700">
+                  {{ f.name }}
+                  <button @click="state.batchFiles.splice(i, 1)" class="text-gray-400 hover:text-red-500">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                  </button>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 提交 -->
+      <button @click="submitBatchScreening" :disabled="state.batchFiles.length === 0 || state.isSubmitting"
+              :class="['w-full py-3 rounded-xl text-white font-semibold text-base transition', state.batchFiles.length > 0 && !state.isSubmitting ? 'bg-primary-600 hover:bg-primary-700 cursor-pointer' : 'bg-gray-300 cursor-not-allowed']">
+        <span v-if="state.isSubmitting" class="inline-flex items-center gap-2">
+          <svg class="w-4 h-4 spinner" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+          提交中...
+        </span>
+        <span v-else>开始筛选 ({{ state.batchFiles.length }} 份)</span>
+      </button>
+    </div>
+
+    <!-- 筛选结果 -->
+    <div v-else>
+      <div class="flex items-center justify-between mb-6">
+        <div>
+          <h1 class="text-2xl font-bold text-gray-800">筛选结果</h1>
+          <p class="text-sm text-gray-400 mt-1">
+            共 {{ state.screeningResults.length }} 份，
+            <span class="text-green-600 font-medium">{{ state.screeningPassedCount }} 份通过</span>，
+            <span class="text-red-500">{{ state.screeningFailedCount }} 份未通过</span>
+            <span v-if="state.screeningTime" class="text-gray-500"> | 总耗时 {{ formatSeconds(state.screeningTime) }}</span>
+          </p>
+        </div>
+        <div class="flex items-center gap-3">
+          <button v-if="state.screeningStatus === 'completed' && state.screeningPassedCount > 0"
+                  @click="confirmScreening"
+                  class="text-sm bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition">
+            将通过者加入人才库
+          </button>
+          <button @click="resetScreening" class="text-sm text-gray-500 hover:text-gray-700">新建筛选</button>
+        </div>
+      </div>
+
+      <!-- 进度条 -->
+      <div v-if="state.screeningStatus === 'running' || state.screeningStatus === 'pending'" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-sm text-gray-600">{{ state.screeningProgressMsg || '正在筛选...' }}</span>
+          <div class="flex items-center gap-3">
+            <button @click="cancelScreening" :disabled="state.isCancellingScreening"
+                    :class="['text-xs px-3 py-1 rounded-lg font-medium transition',
+                             state.isCancellingScreening ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : 'bg-red-50 text-red-600 hover:bg-red-100 border border-red-200']">
+              {{ state.isCancellingScreening ? '正在取消...' : '取消筛选' }}
+            </button>
+            <span class="text-sm font-medium text-primary-600">{{ state.screeningProgress }}%</span>
+          </div>
+        </div>
+        <div class="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
+          <div class="h-full rounded-full bg-gradient-to-r from-primary-500 to-primary-400 transition-all duration-500" :style="{ width: state.screeningProgress + '%' }"></div>
+        </div>
+      </div>
+
+      <!-- 结果表格 -->
+      <div v-if="state.screeningResults.length > 0" class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+        <table class="w-full">
+          <thead class="bg-gray-50 text-left">
+            <tr>
+              <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">文件名</th>
+              <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">姓名</th>
+              <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">第一学历</th>
+              <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">最高学历</th>
+              <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">工作年限</th>
+              <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">评分</th>
+              <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">耗时</th>
+              <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">结果</th>
+              <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">未通过原因</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            <tr v-for="r in state.screeningResults" :key="r.id" class="hover:bg-gray-50 transition">
+              <td class="px-4 py-3 text-sm text-gray-800 font-medium max-w-xs truncate">{{ r.filename }}</td>
+              <td class="px-4 py-3 text-sm text-gray-700">{{ r.extracted_data?.name || '—' }}</td>
+              <td class="px-4 py-3 text-sm text-gray-600">
+                {{ r.extracted_data?.first_degree?.university || '—' }}
+                <span v-if="r.extracted_data?.first_degree_tier" class="text-xs text-gray-400">({{ r.extracted_data.first_degree_tier }})</span>
+              </td>
+              <td class="px-4 py-3 text-sm text-gray-600">
+                {{ r.extracted_data?.highest_degree?.university || '—' }}
+                <span v-if="r.extracted_data?.highest_degree_tier" class="text-xs text-gray-400">({{ r.extracted_data.highest_degree_tier }})</span>
+              </td>
+              <td class="px-4 py-3 text-sm text-gray-600">{{ r.extracted_data?.work_years ?? '—' }}</td>
+              <td class="px-4 py-3">
+                <span :class="['text-sm font-bold', (r.screening_score || 0) >= 60 ? 'text-green-600' : 'text-red-500']">{{ r.screening_score ?? '—' }}</span>
+              </td>
+              <td class="px-4 py-3 text-sm text-gray-500">{{ formatSeconds(r.screening_time) }}</td>
+              <td class="px-4 py-3">
+                <span :class="['inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium', r.pass_fail === 'pass' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700']">
+                  {{ r.pass_fail === 'pass' ? '通过' : '未通过' }}
+                </span>
+              </td>
+              <td class="px-4 py-3 text-xs text-red-500 max-w-xs truncate" :title="r.fail_reasons?.join('；')">
+                {{ r.fail_reasons?.join('；') || '—' }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 人才库视图 ========== -->
+  <div v-if="state.currentView === 'talent-pool'" class="max-w-6xl mx-auto px-4 py-10">
+    <div class="flex items-center justify-between mb-6">
+      <h1 class="text-2xl font-bold text-gray-800">人才库</h1>
+      <button @click="exportTalentPool" class="text-sm bg-primary-600 text-white px-4 py-2 rounded-lg hover:bg-primary-700 transition">导出 CSV</button>
+    </div>
+
+    <!-- 搜索筛选 -->
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 mb-6">
+      <div class="grid grid-cols-2 md:grid-cols-6 gap-3">
+        <input type="text" v-model="state.tpFilters.keyword" @change="loadTalentPool" placeholder="搜索姓名/院校/技能..." class="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-300 outline-none" />
+        <select v-model="state.tpFilters.tag" @change="loadTalentPool" class="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-300 outline-none">
+          <option value="">全部岗位</option>
+          <option v-for="pos in state.availablePositions" :key="pos.name" :value="pos.name">{{ pos.name }}</option>
+        </select>
+        <select v-model="state.tpFilters.university_tier" @change="loadTalentPool" class="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-300 outline-none">
+          <option value="">全部院校</option>
+          <option value="985">985</option>
+          <option value="211">211</option>
+          <option value="普通">普通</option>
+          <option value="海外">海外</option>
+        </select>
+        <select v-model="state.tpFilters.has_internship" @change="loadTalentPool" class="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-300 outline-none">
+          <option value="">实习经历不限</option>
+          <option value="yes">有实习经历</option>
+        </select>
+        <select v-model="state.tpFilters.has_work_experience" @change="loadTalentPool" class="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-300 outline-none">
+          <option value="">工作经历不限</option>
+          <option value="yes">有工作经历</option>
+        </select>
+        <button @click="loadTalentPool" class="bg-primary-50 text-primary-700 rounded-lg px-4 py-2 text-sm font-medium hover:bg-primary-100 transition">搜索</button>
+      </div>
+    </div>
+
+    <!-- 候选人列表 -->
+    <div v-if="state.tpLoading" class="text-center py-20 text-gray-400">
+      <svg class="w-8 h-8 mx-auto mb-3 spinner text-primary-400" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+      加载中...
+    </div>
+
+    <div v-else-if="state.tpCandidates.length === 0" class="text-center py-20">
+      <svg class="w-16 h-16 mx-auto mb-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+      <p class="text-gray-400 mb-4">人才库暂无候选人</p>
+      <button @click="navigate('screening')" class="text-primary-600 hover:text-primary-700 text-sm font-medium">去批量筛选简历</button>
+    </div>
+
+    <div v-else>
+      <div class="text-xs text-gray-400 mb-3">共 {{ state.tpTotal }} 位候选人</div>
+      <div class="space-y-3">
+        <div v-for="c in state.tpCandidates" :key="c.id" class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 hover:shadow-md transition">
+          <div class="flex items-start justify-between">
+            <div class="flex-1">
+              <div class="flex items-center gap-3 mb-2">
+                <h3 class="text-base font-bold text-gray-800">{{ c.name }}</h3>
+                <span v-if="c.first_degree_tier" :class="['text-xs px-2 py-0.5 rounded-full font-medium', c.first_degree_tier === '985' ? 'bg-purple-100 text-purple-700' : c.first_degree_tier === '211' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-600']">第一学历 {{ c.first_degree_tier }}</span>
+                <span v-if="c.highest_degree_tier" :class="['text-xs px-2 py-0.5 rounded-full font-medium', c.highest_degree_tier === '985' ? 'bg-purple-100 text-purple-700' : c.highest_degree_tier === '211' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-600']">最高学历 {{ c.highest_degree_tier }}</span>
+                <span v-if="c.screening_score" :class="['text-xs font-bold', c.screening_score >= 80 ? 'text-green-600' : c.screening_score >= 60 ? 'text-yellow-600' : 'text-red-500']">{{ c.screening_score }}分</span>
+              </div>
+              <div class="flex flex-wrap gap-x-6 gap-y-1 text-sm text-gray-600">
+                <span v-if="c.first_degree_university">第一学历: {{ c.first_degree_university }}{{ c.first_degree ? ' · ' + c.first_degree : '' }}</span>
+                <span v-if="c.highest_degree_university">最高学历: {{ c.highest_degree_university }}{{ c.highest_degree ? ' · ' + c.highest_degree : '' }}</span>
+                <span v-if="c.work_years">工作 {{ c.work_years }} 年</span>
+                <span v-if="c.has_internship === 'yes'" class="text-green-600">有实习经历</span>
+                <span v-if="c.has_work_experience === 'yes'" class="text-green-600">有工作经历</span>
+              </div>
+              <div class="flex items-center gap-4 mt-1 text-xs text-gray-400">
+                <span v-if="c.phone">{{ c.phone }}</span>
+                <span v-if="c.email">{{ c.email }}</span>
+              </div>
+              <div v-if="c.skills?.length" class="flex flex-wrap gap-1 mt-2">
+                <span v-for="s in c.skills" :key="s" class="bg-primary-50 text-primary-700 text-xs px-2 py-0.5 rounded">{{ s }}</span>
+              </div>
+              <!-- 标签 -->
+              <div class="flex flex-wrap gap-1 mt-2">
+                <span v-for="t in c.tags" :key="t" class="bg-amber-100 text-amber-700 text-xs px-2 py-0.5 rounded inline-flex items-center gap-1">
+                  {{ t }}
+                  <button @click="removeTag(c, t)" class="text-amber-400 hover:text-amber-700">&times;</button>
+                </span>
+                <button @click="addTag(c)" class="text-xs text-gray-400 hover:text-primary-600 border border-dashed border-gray-300 px-2 py-0.5 rounded hover:border-primary-300">+ 标签</button>
+              </div>
+              <!-- 备注 -->
+              <div class="mt-2">
+                <textarea :value="c.notes || ''" @blur="updateNotes(c, $event.target.value)" placeholder="添加备注..." rows="1" class="w-full text-xs text-gray-500 border-0 border-b border-gray-100 focus:border-primary-300 focus:ring-0 outline-none resize-none bg-transparent py-1"></textarea>
+              </div>
+            </div>
+            <button @click="deleteCandidate(c.id)" class="text-xs text-red-400 hover:text-red-600 ml-4 flex-shrink-0">移除</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 分页 -->
+      <div class="flex items-center justify-center gap-4 mt-6">
+        <button @click="state.tpFilters.skip = Math.max(0, state.tpFilters.skip - state.tpFilters.limit); loadTalentPool()"
+                :disabled="state.tpFilters.skip <= 0" class="text-sm text-gray-500 hover:text-primary-600 disabled:text-gray-300">上一页</button>
+        <span class="text-sm text-gray-400">第 {{ Math.floor(state.tpFilters.skip / state.tpFilters.limit) + 1 }} 页</span>
+        <button @click="state.tpFilters.skip += state.tpFilters.limit; loadTalentPool()"
+                :disabled="state.tpCandidates.length < state.tpFilters.limit" class="text-sm text-gray-500 hover:text-primary-600 disabled:text-gray-300">下一页</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 任务列表视图 ========== -->
+  <div v-if="state.currentView === 'tasks'" class="max-w-5xl mx-auto px-4 py-10">
+    <div class="flex items-center justify-between mb-6">
+      <h1 class="text-2xl font-bold text-gray-800">审查记录</h1>
+      <button @click="navigate('upload')" class="text-sm bg-primary-600 text-white px-4 py-2 rounded-lg hover:bg-primary-700 transition">+ 上传审查</button>
+    </div>
+
+    <div v-if="state.isLoadingTasks" class="text-center py-20 text-gray-400">
+      <svg class="w-8 h-8 mx-auto mb-3 spinner text-primary-400" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+      加载中...
+    </div>
+
+    <div v-else-if="state.tasks.length === 0" class="text-center py-20">
+      <svg class="w-16 h-16 mx-auto mb-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+      <p class="text-gray-400 mb-4">暂无审查记录</p>
+      <button @click="navigate('upload')" class="text-primary-600 hover:text-primary-700 text-sm font-medium">上传第一份简历</button>
+    </div>
+
+    <div v-else class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+      <table class="w-full">
+        <thead class="bg-gray-50 text-left">
+          <tr>
+            <th class="px-5 py-3 text-xs font-semibold text-gray-500 uppercase">文件名</th>
+            <th class="px-5 py-3 text-xs font-semibold text-gray-500 uppercase">风险等级</th>
+            <th class="px-5 py-3 text-xs font-semibold text-gray-500 uppercase">状态</th>
+            <th class="px-5 py-3 text-xs font-semibold text-gray-500 uppercase">时间</th>
+            <th class="px-5 py-3 text-xs font-semibold text-gray-500 uppercase">操作</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+          <tr v-for="t in state.tasks" :key="t.task_id" class="hover:bg-gray-50 cursor-pointer transition" @click="openTask(t)">
+            <td class="px-5 py-3.5 text-sm text-gray-800 font-medium max-w-xs truncate">{{ t.filename }}</td>
+            <td class="px-5 py-3.5">
+              <span v-if="t.overall_risk_level" :class="['inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium', riskBadgeClass(t.overall_risk_level)]">
+                {{ riskLabel(t.overall_risk_level) }}
+              </span>
+              <span v-else class="text-xs text-gray-400">—</span>
+            </td>
+            <td class="px-5 py-3.5">
+              <span :class="['inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium', statusBadgeClass(t.status)]">
+                <svg v-if="t.status === 'running'" class="w-3 h-3 spinner" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+                {{ statusLabel(t.status) }}
+              </span>
+            </td>
+            <td class="px-5 py-3.5 text-sm text-gray-500">{{ formatTime(t.created_at) }}</td>
+            <td class="px-5 py-3.5 flex items-center gap-2">
+              <button class="text-xs text-primary-600 hover:text-primary-800 font-medium">查看</button>
+              <button @click.stop="deleteTask(t.task_id)" class="text-xs text-red-400 hover:text-red-600 font-medium">删除</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ========== 审查视图 ========== -->
+  <div v-if="state.currentView === 'review'" class="max-w-7xl mx-auto px-4 py-6">
+    <div class="flex items-center justify-between mb-4">
+      <div>
+        <h1 class="text-xl font-bold text-gray-800">{{ state.currentTask?.filename }}</h1>
+        <div class="flex items-center gap-3 mt-1">
+          <span :class="['inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium', statusBadgeClass(state.currentTask?.status)]">
+            <svg v-if="state.currentTask?.status === 'running'" class="w-3 h-3 spinner" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+            {{ statusLabel(state.currentTask?.status) }}
+          </span>
+          <span v-if="state.currentTask?.overall_risk_level" :class="['inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium', riskBadgeClass(state.currentTask.overall_risk_level)]">
+            {{ riskLabel(state.currentTask.overall_risk_level) }}
+          </span>
+          <span v-if="state.currentTask?.review_time" class="text-xs text-gray-400">
+            审查耗时 {{ formatDuration(state.currentTask.review_time) }}
+          </span>
+        </div>
+      </div>
+      <button @click="navigate('tasks')" class="text-sm text-gray-500 hover:text-gray-700 transition">返回列表</button>
+    </div>
+
+    <!-- 审查中 -->
+    <div v-if="state.currentTask?.status === 'running' || state.currentTask?.status === 'pending'" class="bg-white rounded-2xl shadow-sm border border-gray-200 p-12 text-center max-w-lg mx-auto">
+      <div class="relative w-20 h-20 mx-auto mb-6">
+        <div class="absolute inset-0 rounded-full border-4 border-primary-100"></div>
+        <div class="absolute inset-0 rounded-full border-4 border-primary-500 border-t-transparent spinner"></div>
+      </div>
+      <h2 class="text-lg font-semibold text-gray-700 mb-2">正在审查文档...</h2>
+      <p class="text-sm text-gray-400 mb-5">{{ state.currentTask?.progress_message || 'AI 正在审查文档，请稍候' }}</p>
+      <div class="w-full mb-2">
+        <div class="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
+          <div class="h-full rounded-full bg-gradient-to-r from-primary-500 to-primary-400 transition-all duration-500 ease-out" :style="{ width: (state.currentTask?.progress || 0) + '%' }"></div>
+        </div>
+      </div>
+      <p class="text-xs text-gray-400 mb-6">{{ state.currentTask?.progress || 0 }}%</p>
+      <button @click="cancelTask" :disabled="state.isCancelling" :class="['inline-flex items-center gap-1.5 px-5 py-2 rounded-lg text-sm font-medium transition', state.isCancelling ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-red-50 text-red-600 hover:bg-red-100 border border-red-200']">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        {{ state.isCancelling ? '取消中...' : '取消审查' }}
+      </button>
+    </div>
+
+    <!-- 失败 -->
+    <div v-else-if="state.currentTask?.status === 'failed'" class="bg-white rounded-2xl shadow-sm border border-gray-200 p-12 text-center">
+      <svg class="w-16 h-16 mx-auto mb-4 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"/></svg>
+      <h2 class="text-lg font-semibold text-gray-700 mb-2">审查失败</h2>
+      <p class="text-sm text-red-500 mb-6">{{ state.currentTask?.error || '未知错误' }}</p>
+      <button @click="navigate('upload')" class="px-5 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition text-sm">重新上传</button>
+    </div>
+
+    <!-- 审查完成 -->
+    <div v-else-if="state.currentTask?.status === 'completed'" class="flex gap-4" style="height: calc(100vh - 180px);">
+      <!-- 左侧缩略图 -->
+      <div class="w-44 flex-shrink-0 bg-white rounded-xl shadow-sm border border-gray-200 overflow-y-auto">
+        <div class="p-2 space-y-2">
+          <div v-for="(page, idx) in state.currentTask?.pages || []" :key="idx"
+               @click="state.selectedPageIndex = idx"
+               :class="['page-thumb relative cursor-pointer rounded-lg overflow-hidden border-2 transition', state.selectedPageIndex === idx ? 'active border-primary-500' : 'border-gray-200 hover:border-gray-300']">
+            <div class="aspect-[3/4] bg-gray-100 flex items-center justify-center">
+              <img v-if="page.annotated_url" :src="page.annotated_url" class="w-full h-full object-cover" loading="lazy" />
+              <img v-else-if="page.image_url" :src="page.image_url" class="w-full h-full object-cover" loading="lazy" />
+              <svg v-else class="w-6 h-6 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            </div>
+            <div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/50 to-transparent px-1.5 py-1 flex items-center justify-between">
+              <span class="text-[10px] text-white font-medium">P{{ idx + 1 }}</span>
+              <span v-if="page.page_score != null" :class="['text-[10px] font-bold', page.page_score >= 80 ? 'text-green-300' : page.page_score >= 60 ? 'text-yellow-300' : 'text-red-300']">{{ page.page_score }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 中间页面大图 -->
+      <div class="flex-1 bg-white rounded-xl shadow-sm border border-gray-200 overflow-y-auto">
+        <div class="p-4">
+          <div class="bg-gray-900 rounded-lg overflow-hidden shadow-inner">
+            <img v-if="currentPage?.annotated_url" :src="currentPage.annotated_url" class="w-full" style="object-fit:contain; max-height: calc(100vh - 300px);" />
+            <img v-else-if="currentPage?.image_url" :src="currentPage.image_url" class="w-full" style="object-fit:contain; max-height: calc(100vh - 300px);" />
+            <div v-else class="flex items-center justify-center text-gray-500" style="min-height:300px;">
+              <p class="text-sm">页面图片未生成</p>
+            </div>
+          </div>
+          <div class="mt-3 flex items-center gap-3">
+            <span class="text-sm text-gray-500">第 {{ (state.selectedPageIndex ?? 0) + 1 }} / {{ state.currentTask?.pages?.length || 0 }} 页</span>
+            <span v-if="currentPage?.page_score != null" :class="['text-xs px-2 py-0.5 rounded font-medium', currentPage.page_score >= 80 ? 'bg-green-100 text-green-700' : currentPage.page_score >= 60 ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700']">
+              评分: {{ currentPage.page_score }}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右侧审查面板 -->
+      <div class="w-80 flex-shrink-0 bg-white rounded-xl shadow-sm border border-gray-200 overflow-y-auto">
+        <div class="p-4">
+          <!-- 总分 -->
+          <div class="text-center mb-5">
+            <div class="relative w-24 h-24 mx-auto mb-2">
+              <svg class="w-24 h-24 -rotate-90" viewBox="0 0 100 100">
+                <circle cx="50" cy="50" r="42" fill="none" stroke="#e5e7eb" stroke-width="8"/>
+                <circle cx="50" cy="50" r="42" fill="none" :stroke="scoreColor(state.currentTask?.overall_score || 0)" stroke-width="8"
+                        :stroke-dasharray="2 * Math.PI * 42" :stroke-dashoffset="2 * Math.PI * 42 * (1 - (state.currentTask?.overall_score || 0) / 100)"
+                        stroke-linecap="round"/>
+              </svg>
+              <div class="absolute inset-0 flex items-center justify-center">
+                <span class="text-2xl font-bold" :style="{color: scoreColor(state.currentTask?.overall_score || 0)}">{{ state.currentTask?.overall_score || 0 }}</span>
+              </div>
+            </div>
+            <p class="text-sm text-gray-500">综合评分</p>
+          </div>
+
+          <!-- 风险雷达图 -->
+          <div v-if="state.report" class="mb-5">
+            <div class="text-sm font-medium text-gray-700 mb-2">风险雷达</div>
+            <div id="risk-radar" style="width:100%;height:260px;"></div>
+          </div>
+
+          <!-- 风险统计 -->
+          <div v-if="state.currentTask?.risk_summary" class="mb-5">
+            <div class="text-sm font-medium text-gray-700 mb-2">风险统计</div>
+            <div class="grid grid-cols-4 gap-2">
+              <div v-for="(label, key) in {critical:'严重',high:'高风险',medium:'中风险',low:'低风险'}" :key="key" class="text-center">
+                <div :class="['text-lg font-bold', riskTextColor(key)]">{{ state.currentTask.risk_summary[key] || 0 }}</div>
+                <div class="text-[10px] text-gray-400">{{ label }}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 维度评分 -->
+          <div v-if="state.report?.score_breakdown?.length" class="mb-5">
+            <div class="text-sm font-medium text-gray-700 mb-2">维度评分</div>
+            <div class="space-y-2">
+              <div v-for="dim in state.report.score_breakdown" :key="dim.dimension" class="flex items-center gap-2">
+                <span class="text-xs text-gray-500 w-16 truncate" :title="dim.dimension">{{ dim.dimension }}</span>
+                <div class="flex-1 bg-gray-100 rounded-full h-2 overflow-hidden">
+                  <div class="h-full rounded-full score-bar" :style="{ width: dim.score + '%', backgroundColor: scoreColor(dim.score) }"></div>
+                </div>
+                <span class="text-xs font-medium w-8 text-right" :style="{color: scoreColor(dim.score)}">{{ dim.score }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 深度分析 -->
+          <div v-if="state.report?.deep_analysis" class="mb-5">
+            <div class="text-sm font-medium text-gray-700 mb-3">深度分析</div>
+
+            <!-- 时间线分析 -->
+            <div v-if="state.report.deep_analysis.timeline_analysis?.issues?.length" class="mb-3">
+              <div class="text-xs font-semibold text-orange-600 mb-1">时间线异常</div>
+              <div class="space-y-1">
+                <div v-for="(issue, idx) in state.report.deep_analysis.timeline_analysis.issues" :key="idx"
+                     :class="['text-xs p-2 rounded border-l-2', issue.type === 'gap' ? 'border-orange-400 bg-orange-50' : 'border-red-400 bg-red-50']">
+                  <span class="font-medium">{{ issue.type === 'gap' ? '空白期' : '时间重叠' }}</span>
+                  <span class="text-gray-500"> · 约{{ issue.duration_months }}个月</span>
+                  <p class="text-gray-600 mt-0.5">{{ issue.possible_reason }}</p>
+                </div>
+              </div>
+            </div>
+            <div v-else-if="state.report.deep_analysis.timeline_analysis" class="mb-3">
+              <div class="text-xs text-green-600 bg-green-50 px-2 py-1 rounded">时间线连续，未发现断层或重叠</div>
+            </div>
+
+            <!-- 逻辑矛盾 -->
+            <div v-if="state.report.deep_analysis.contradiction_analysis?.claims?.length" class="mb-3">
+              <div class="text-xs font-semibold text-purple-600 mb-1">逻辑矛盾</div>
+              <div class="space-y-1">
+                <div v-for="(c, idx) in state.report.deep_analysis.contradiction_analysis.claims" :key="idx"
+                     :class="['text-xs p-2 rounded border-l-2', c.severity === 'high' ? 'border-red-400 bg-red-50' : 'border-yellow-400 bg-yellow-50']">
+                  <p class="text-gray-700"><span class="font-medium">声称:</span> {{ c.claim }}</p>
+                  <p class="text-gray-500"><span class="font-medium">反证:</span> {{ c.evidence }}</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- AI 痕迹检测 -->
+            <div v-if="state.report.deep_analysis.ai_trace_analysis" class="mb-3">
+              <div class="text-xs font-semibold text-gray-700 mb-1">AI 生成痕迹 · 水分指数</div>
+              <div class="flex items-center gap-2 mb-1">
+                <div class="flex-1 bg-gray-100 rounded-full h-2.5 overflow-hidden">
+                  <div class="h-full rounded-full transition-all" :style="{ width: state.report.deep_analysis.ai_trace_analysis.ai_score + '%', backgroundColor: aiScoreColor(state.report.deep_analysis.ai_trace_analysis.ai_score) }"></div>
+                </div>
+                <span class="text-sm font-bold" :style="{ color: aiScoreColor(state.report.deep_analysis.ai_trace_analysis.ai_score) }">{{ state.report.deep_analysis.ai_trace_analysis.ai_score }}</span>
+              </div>
+              <div v-if="state.report.deep_analysis.ai_trace_analysis.buzzwords_found?.length" class="flex flex-wrap gap-1 mt-1">
+                <span v-for="w in state.report.deep_analysis.ai_trace_analysis.buzzwords_found" :key="w"
+                      class="text-[10px] bg-yellow-100 text-yellow-700 px-1.5 py-0.5 rounded">{{ w }}</span>
+              </div>
+              <p class="text-xs text-gray-500 mt-1">{{ state.report.deep_analysis.ai_trace_analysis.summary }}</p>
+            </div>
+          </div>
+
+          <!-- 视觉排版分析（按需） -->
+          <div v-if="state.layoutResult" class="mb-5">
+            <div class="text-sm font-medium text-gray-700 mb-2">视觉排版专业度</div>
+            <div class="flex items-center gap-2 mb-2">
+              <div class="relative w-14 h-14">
+                <svg class="w-14 h-14 -rotate-90" viewBox="0 0 100 100">
+                  <circle cx="50" cy="50" r="42" fill="none" stroke="#e5e7eb" stroke-width="8"/>
+                  <circle cx="50" cy="50" r="42" fill="none" :stroke="scoreColor(state.layoutResult.visual_professionalism_score || 0)" stroke-width="8"
+                          :stroke-dasharray="2 * Math.PI * 42" :stroke-dashoffset="2 * Math.PI * 42 * (1 - (state.layoutResult.visual_professionalism_score || 0) / 100)"
+                          stroke-linecap="round"/>
+                </svg>
+                <div class="absolute inset-0 flex items-center justify-center">
+                  <span class="text-sm font-bold" :style="{color: scoreColor(state.layoutResult.visual_professionalism_score || 0)}">{{ state.layoutResult.visual_professionalism_score || 0 }}</span>
+                </div>
+              </div>
+              <div class="flex-1">
+                <p class="text-xs text-gray-500 mb-1">{{ state.layoutResult.summary }}</p>
+                <span v-if="state.layoutResult.font_types_estimated" class="text-[10px] text-gray-400">字体种类: {{ state.layoutResult.font_types_estimated }}种 {{ state.layoutResult.font_types_estimated > 3 ? '(偏多)' : '' }}</span>
+              </div>
+            </div>
+            <div v-if="state.layoutResult.dimension_scores" class="space-y-1 mb-2">
+              <div v-for="(label, key) in {typography_consistency:'字体一致性',visual_hierarchy:'视觉层次',professional_aesthetics:'专业美感',reading_experience:'阅读体验'}" :key="key" class="flex items-center gap-1.5">
+                <span class="text-[10px] text-gray-400 w-14 truncate">{{ label }}</span>
+                <div class="flex-1 bg-gray-100 rounded-full h-1.5">
+                  <div class="h-full rounded-full" :style="{ width: (state.layoutResult.dimension_scores[key] || 0) + '%', backgroundColor: scoreColor(state.layoutResult.dimension_scores[key] || 0) }"></div>
+                </div>
+                <span class="text-[10px] w-6 text-right" :style="{color: scoreColor(state.layoutResult.dimension_scores[key] || 0)}">{{ state.layoutResult.dimension_scores[key] || 0 }}</span>
+              </div>
+            </div>
+            <div v-if="state.layoutResult.issues?.length" class="space-y-1">
+              <div v-for="(iss, i) in state.layoutResult.issues.slice(0, 3)" :key="i" class="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded">
+                {{ iss.description }}
+              </div>
+            </div>
+          </div>
+
+          <!-- 信息密度热力图（按需） -->
+          <div v-if="state.densityResult" class="mb-5">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-sm font-medium text-gray-700">信息密度热力图</span>
+              <span class="text-xs text-gray-400">总分 {{ state.densityResult.overall_density_score }}</span>
+            </div>
+            <div v-if="state.densityResult.density_distribution" class="flex gap-1 mb-2">
+              <div class="flex items-center gap-1 text-[10px]"><span class="w-2 h-2 rounded-full bg-green-500"></span>干货 {{ state.densityResult.density_distribution.data_rich || 0 }}</div>
+              <div class="flex items-center gap-1 text-[10px]"><span class="w-2 h-2 rounded-full bg-blue-500"></span>实质 {{ state.densityResult.density_distribution.substantive || 0 }}</div>
+              <div class="flex items-center gap-1 text-[10px]"><span class="w-2 h-2 rounded-full bg-amber-500"></span>笼统 {{ state.densityResult.density_distribution.generic || 0 }}</div>
+              <div class="flex items-center gap-1 text-[10px]"><span class="w-2 h-2 rounded-full bg-red-500"></span>套话 {{ state.densityResult.density_distribution.filler || 0 }}</div>
+            </div>
+            <div class="space-y-1 max-h-40 overflow-y-auto">
+              <div v-for="(seg, si) in state.densityResult.segments" :key="si"
+                   class="flex items-stretch gap-1 rounded overflow-hidden">
+                <div class="w-1 rounded-full" :style="{ backgroundColor: seg.color }"></div>
+                <div class="flex-1 px-2 py-1" :style="{ backgroundColor: seg.color + '15' }">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[10px] text-gray-500 truncate flex-1 mr-2">{{ seg.text }}</span>
+                    <span class="text-[10px] font-medium shrink-0" :style="{color: seg.color}">{{ seg.density_score }}</span>
+                  </div>
+                  <div v-if="seg.fluff_words?.length" class="flex flex-wrap gap-0.5 mt-0.5">
+                    <span v-for="fw in seg.fluff_words" :key="fw" class="text-[9px] bg-red-100 text-red-600 px-1 rounded">{{ fw }}</span>
+                  </div>
+                  <div v-if="seg.highlight" class="text-[9px] text-green-600 mt-0.5">{{ seg.highlight }}</div>
+                </div>
+              </div>
+            </div>
+            <p v-if="state.densityResult.summary" class="text-[10px] text-gray-400 mt-1">{{ state.densityResult.summary }}</p>
+          </div>
+
+          <!-- 风险点 -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-sm font-medium text-gray-700">风险点</span>
+              <span class="text-xs text-gray-400">{{ state.risks.length }} 个</span>
+            </div>
+            <div class="space-y-2 max-h-96 overflow-y-auto">
+              <div v-for="risk in sortedRisks" :key="risk.risk_id"
+                   @click="risk.page_index != null && (state.selectedPageIndex = risk.page_index)"
+                   :class="['p-3 rounded-lg border cursor-pointer hover:shadow-sm transition', riskBorderClass(risk.category)]">
+                <div class="flex items-center gap-2 mb-1">
+                  <span :class="['inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold text-white', riskDotClass(risk.category)]">{{ riskLabel(risk.category) }}</span>
+                  <span v-if="risk.risk_type" class="text-[10px] text-gray-400">{{ risk.risk_type }}</span>
+                </div>
+                <p class="text-xs text-gray-700 leading-relaxed">{{ risk.description }}</p>
+                <p v-if="risk.suggestion" class="text-xs text-primary-600 mt-1">建议: {{ risk.suggestion }}</p>
+              </div>
+              <div v-if="!state.risks.length" class="text-center py-4 text-xs text-gray-400">暂无风险点</div>
+            </div>
+          </div>
+
+          <!-- 面试追问指南（按需生成） -->
+          <div class="mb-5">
+            <div v-if="!state.interviewGuide" class="mb-2">
+              <button @click="generateInterviewGuide"
+                      :disabled="state.generatingInterviewGuide"
+                      class="text-xs bg-blue-50 text-blue-700 border border-blue-200 px-3 py-2 rounded-lg hover:bg-blue-100 transition disabled:opacity-50 w-full">
+                {{ state.generatingInterviewGuide ? '正在生成追问指南...' : '生成面试追问指南' }}
+              </button>
+            </div>
+            <div v-if="state.interviewGuide?.interview_questions?.length">
+              <div class="text-sm font-medium text-gray-700 mb-2">面试追问指南</div>
+              <p v-if="state.interviewGuide.overall_assessment" class="text-xs text-gray-500 mb-2">{{ state.interviewGuide.overall_assessment }}</p>
+              <div class="space-y-3">
+                <div v-for="(qg, idx) in state.interviewGuide.interview_questions" :key="idx"
+                     class="border rounded-lg p-3">
+                  <div class="flex items-center gap-2 mb-2">
+                    <span :class="['text-[10px] font-bold px-1.5 py-0.5 rounded text-white', qg.severity === 'high' ? 'bg-red-500' : qg.severity === 'medium' ? 'bg-amber-500' : 'bg-gray-400']">{{ qg.severity === 'high' ? '高' : qg.severity === 'medium' ? '中' : '低' }}</span>
+                    <span class="text-xs font-medium text-gray-700">{{ qg.target }}</span>
+                  </div>
+                  <div class="space-y-1 mb-2">
+                    <div v-for="(q, qi) in qg.questions" :key="qi" class="flex gap-2 text-xs">
+                      <span class="text-primary-500 font-bold shrink-0">Q{{ qi+1 }}</span>
+                      <span class="text-gray-700">{{ q }}</span>
+                    </div>
+                  </div>
+                  <div v-if="qg.expected_answer_hint" class="text-xs text-green-600 bg-green-50 px-2 py-1 rounded mb-1">
+                    <span class="font-medium">期望回答:</span> {{ qg.expected_answer_hint }}
+                  </div>
+                  <div v-if="qg.red_flags?.length" class="text-xs text-red-600 bg-red-50 px-2 py-1 rounded">
+                    <span class="font-medium">危险信号:</span> {{ qg.red_flags.join('；') }}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Action 闭环 -->
+          <div v-if="state.report" class="border-t border-gray-100 pt-4">
+            <div class="text-sm font-medium text-gray-700 mb-2">深度工具</div>
+            <div class="space-y-2">
+              <button @click="runLayoutAnalysis"
+                      :disabled="state.analyzingLayout"
+                      class="w-full text-xs bg-purple-50 text-purple-700 border border-purple-200 px-3 py-2 rounded-lg hover:bg-purple-100 transition disabled:opacity-50">
+                {{ state.analyzingLayout ? '分析中...' : '视觉排版分析' }}
+              </button>
+              <button @click="runDensityAnalysis"
+                      :disabled="state.analyzingDensity"
+                      class="w-full text-xs bg-orange-50 text-orange-700 border border-orange-200 px-3 py-2 rounded-lg hover:bg-orange-100 transition disabled:opacity-50">
+                {{ state.analyzingDensity ? '分析中...' : '信息密度热力图' }}
+              </button>
+              <div class="border-t border-gray-100 my-2"></div>
+              <button @click="generateLetter('invitation')"
+                      :disabled="state.generatingLetter"
+                      class="w-full text-xs bg-green-50 text-green-700 border border-green-200 px-3 py-2 rounded-lg hover:bg-green-100 transition disabled:opacity-50">
+                生成面试邀约信
+              </button>
+              <button @click="generateLetter('rejection')"
+                      :disabled="state.generatingLetter"
+                      class="w-full text-xs bg-gray-50 text-gray-600 border border-gray-200 px-3 py-2 rounded-lg hover:bg-gray-100 transition disabled:opacity-50">
+                生成感谢信（拒信）
+              </button>
+            </div>
+            <!-- 信件展示 -->
+            <div v-if="state.letterResult" class="mt-3 bg-blue-50 border border-blue-100 rounded-lg p-3">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-medium text-blue-800">{{ state.letterResult.subject }}</span>
+                <button @click="copyLetter" class="text-[10px] text-blue-600 hover:text-blue-800">复制</button>
+              </div>
+              <p class="text-xs text-gray-700 whitespace-pre-wrap leading-relaxed">{{ state.letterResult.body }}</p>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const { createApp, reactive, computed, watch, nextTick, onMounted, onUnmounted } = Vue;
+
+const app = createApp({
+  setup() {
+    const state = reactive({
+      currentView: 'upload',
+      uploadFile: null,
+      uploadDragOver: false,
+      isSubmitting: false,
+      tasks: [],
+      currentTaskId: null,
+      currentTask: null,
+      selectedPageIndex: 0,
+      report: null,
+      risks: [],
+      generatingLetter: false,
+      letterResult: null,
+      analyzingLayout: false,
+      layoutResult: null,
+      analyzingDensity: false,
+      interviewGuide: null,
+      generatingInterviewGuide: false,
+      densityResult: null,
+      isLoadingTasks: false,
+      isCancelling: false,
+      pollTimer: null,
+
+      // 批量筛选
+      batchFiles: [],
+      batchDragOver: false,
+      screeningCriteria: {
+        internship_required: 'optional',
+        work_experience_required: 'optional',
+        min_work_years: 0,
+        first_degree_tier: 'any',
+        highest_degree_tier: 'any',
+        min_education: '',
+      },
+      screeningKeywords: '',
+      screeningMaxWorkers: 5,
+      availablePositions: [],
+      selectedPosition: '',
+      showCreatePosition: false,
+      editingPositionName: '',
+      newPosition: { name: '', required_skills: '', preferred_skills: '', min_education: '本科', min_work_years: 1, keywords: '' },
+      screeningBatchId: null,
+      screeningStatus: '',
+      screeningProgress: 0,
+      screeningProgressMsg: '',
+      screeningResults: [],
+      screeningPassedCount: 0,
+      screeningFailedCount: 0,
+      screeningTime: null,
+      screeningPollTimer: null,
+      isCancellingScreening: false,
+
+      // 人才库
+      tpCandidates: [],
+      tpTotal: 0,
+      tpLoading: false,
+      tpFilters: { keyword: '', tag: '', university_tier: '', has_internship: '', has_work_experience: '', skip: 0, limit: 20 },
+    });
+
+    const notification = reactive({ show: false, message: '', type: 'info' });
+
+    function notify(msg, type = 'info') {
+      notification.message = msg;
+      notification.type = type;
+      notification.show = true;
+      setTimeout(() => { notification.show = false; }, 4000);
+    }
+
+    // ── 单份审查 API ──
+    async function uploadDocument(file) {
+      const form = new FormData();
+      form.append('file', file);
+      const r = await fetch('/api/tasks/upload', { method: 'POST', body: form });
+      if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || '上传失败'); }
+      return r.json();
+    }
+    async function listTasks(skip = 0, limit = 50) {
+      const r = await fetch(`/api/tasks?skip=${skip}&limit=${limit}`);
+      return r.json();
+    }
+    async function getTask(taskId) {
+      const r = await fetch(`/api/tasks/${taskId}`);
+      if (!r.ok) throw new Error('任务不存在');
+      return r.json();
+    }
+    async function getRisks(taskId) {
+      const r = await fetch(`/api/tasks/${taskId}/risks`);
+      if (!r.ok) return { risks: [] };
+      return r.json();
+    }
+    async function getReport(taskId) {
+      const r = await fetch(`/api/tasks/${taskId}/report`);
+      if (!r.ok) return null;
+      return r.json();
+    }
+
+    // ── 批量筛选 API ──
+    async function loadPositionsApi() {
+      const r = await fetch('/api/screening/positions');
+      return r.json();
+    }
+    async function createPositionApi(pos) {
+      const r = await fetch('/api/screening/positions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pos) });
+      if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || '创建失败'); }
+      return r.json();
+    }
+    async function updatePositionApi(name, pos) {
+      const r = await fetch(`/api/screening/positions/${encodeURIComponent(name)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pos) });
+      if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || '更新失败'); }
+      return r.json();
+    }
+    async function deletePositionApi(name) {
+      const r = await fetch(`/api/screening/positions/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || '删除失败'); }
+      return r.json();
+    }
+    async function batchUploadScreening(files, criteria) {
+      const form = new FormData();
+      for (const f of files) form.append('files', f);
+      form.append('criteria', JSON.stringify(criteria));
+      const r = await fetch('/api/screening/batch-upload', { method: 'POST', body: form });
+      if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || '上传失败'); }
+      return r.json();
+    }
+    async function getScreeningStatus(batchId) {
+      const r = await fetch(`/api/screening/${batchId}/status`);
+      if (!r.ok) throw new Error('批次不存在');
+      return r.json();
+    }
+    async function getScreeningResults(batchId) {
+      const r = await fetch(`/api/screening/${batchId}/results`);
+      if (!r.ok) throw new Error('批次不存在');
+      return r.json();
+    }
+    async function confirmScreeningApi(batchId) {
+      const r = await fetch(`/api/screening/${batchId}/confirm`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || '操作失败'); }
+      return r.json();
+    }
+    async function cancelScreeningApi(batchId) {
+      const r = await fetch(`/api/screening/${batchId}/cancel`, { method: 'POST' });
+      if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || '取消失败'); }
+      return r.json();
+    }
+
+    // ── 人才库 API ──
+    async function listTalentPool(filters) {
+      const params = new URLSearchParams();
+      for (const [k, v] of Object.entries(filters)) { if (v) params.set(k, v); }
+      const r = await fetch(`/api/talent-pool?${params}`);
+      return r.json();
+    }
+    async function updateCandidate(id, data) {
+      const r = await fetch(`/api/talent-pool/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+      if (!r.ok) throw new Error('更新失败');
+      return r.json();
+    }
+    async function deleteCandidateApi(id) {
+      await fetch(`/api/talent-pool/${id}`, { method: 'DELETE' });
+    }
+
+    // ── 标签/样式 ──
+    function statusLabel(s) { return { pending:'等待中', running:'审查中', completed:'审查完成', failed:'失败', cancelled:'已取消' }[s] || s; }
+    function statusBadgeClass(s) { return { pending:'bg-gray-100 text-gray-600', running:'bg-blue-100 text-blue-700', completed:'bg-green-100 text-green-700', failed:'bg-red-100 text-red-700', cancelled:'bg-gray-100 text-gray-500' }[s] || 'bg-gray-100 text-gray-600'; }
+    function riskLabel(level) { return { critical:'严重', high:'高风险', medium:'中风险', low:'低风险' }[level] || level || '未知'; }
+    function riskBadgeClass(level) { return { critical:'bg-red-100 text-red-700', high:'bg-orange-100 text-orange-700', medium:'bg-yellow-100 text-yellow-700', low:'bg-blue-100 text-blue-700' }[level] || 'bg-gray-100 text-gray-600'; }
+    function riskTextColor(level) { return { critical:'text-red-600', high:'text-orange-600', medium:'text-yellow-600', low:'text-blue-600' }[level] || 'text-gray-500'; }
+    function riskDotClass(level) { return { critical:'bg-red-500', high:'bg-orange-500', medium:'bg-yellow-500', low:'bg-blue-500' }[level] || 'bg-gray-400'; }
+    function riskBorderClass(level) { return { critical:'border-red-200 bg-red-50', high:'border-orange-200 bg-orange-50', medium:'border-yellow-200 bg-yellow-50', low:'border-blue-200 bg-blue-50' }[level] || 'border-gray-200'; }
+    function scoreColor(score) { return score >= 80 ? '#22c55e' : score >= 60 ? '#f59e0b' : '#ef4444'; }
+
+    function formatTime(dt) {
+      if (!dt) return '';
+      const d = new Date(dt);
+      return `${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+    }
+    function formatDuration(sec) {
+      if (!sec || sec <= 0) return '';
+      if (sec < 60) return `${sec} 秒`;
+      const min = Math.floor(sec / 60);
+      const remainSec = sec % 60;
+      return remainSec ? `${min} 分 ${remainSec} 秒` : `${min} 分钟`;
+    }
+    function formatFileSize(bytes) {
+      if (!bytes) return '0B';
+      if (bytes < 1024) return bytes + 'B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + 'KB';
+      return (bytes / 1024 / 1024).toFixed(1) + 'MB';
+    }
+
+    function aiScoreColor(score) {
+      if (score >= 70) return '#ef4444';
+      if (score >= 40) return '#f59e0b';
+      return '#22c55e';
+    }
+
+    async function runLayoutAnalysis() {
+      if (!state.currentTaskId) return;
+      state.analyzingLayout = true;
+      state.layoutResult = null;
+      try {
+        const r = await fetch(`/api/tasks/${state.currentTaskId}/layout-analysis`, { method: 'POST' });
+        if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || '分析失败'); }
+        state.layoutResult = await r.json();
+      } catch (e) { notify(e.message, 'error'); }
+      finally { state.analyzingLayout = false; }
+    }
+
+    async function runDensityAnalysis() {
+      if (!state.currentTaskId) return;
+      state.analyzingDensity = true;
+      state.densityResult = null;
+      try {
+        const r = await fetch(`/api/tasks/${state.currentTaskId}/density-analysis`, { method: 'POST' });
+        if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || '分析失败'); }
+        state.densityResult = await r.json();
+      } catch (e) { notify(e.message, 'error'); }
+      finally { state.analyzingDensity = false; }
+    }
+
+    async function generateInterviewGuide() {
+      if (!state.currentTaskId) return;
+      state.generatingInterviewGuide = true;
+      try {
+        const r = await fetch(`/api/tasks/${state.currentTaskId}/interview-guide`, { method: 'POST' });
+        if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || '生成失败'); }
+        state.interviewGuide = await r.json();
+      } catch (e) { notify(e.message, 'error'); }
+      finally { state.generatingInterviewGuide = false; }
+    }
+
+    async function generateLetter(type) {
+      if (!state.currentTaskId) return;
+      state.generatingLetter = true;
+      state.letterResult = null;
+      try {
+        const r = await fetch(`/api/tasks/${state.currentTaskId}/generate-letter?letter_type=${type}`, { method: 'POST' });
+        if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || '生成失败'); }
+        state.letterResult = await r.json();
+      } catch (e) { notify(e.message, 'error'); }
+      finally { state.generatingLetter = false; }
+    }
+
+    function copyLetter() {
+      if (!state.letterResult) return;
+      const text = `${state.letterResult.subject}\n\n${state.letterResult.body}`;
+      navigator.clipboard.writeText(text).then(() => notify('已复制到剪贴板', 'success')).catch(() => notify('复制失败', 'error'));
+    }
+
+    function renderRadarChart() {
+      const el = document.getElementById('risk-radar');
+      if (!el || !state.report) return;
+      const chart = echarts.init(el);
+      const da = state.report.deep_analysis;
+      const ds = state.report.score_breakdown || [];
+      const rs = state.currentTask?.risk_summary || {};
+
+      // 从维度评分映射雷达维度（满分100）
+      const dimMap = {};
+      ds.forEach(d => { dimMap[d.dimension] = d.score; });
+
+      // 计算8个雷达维度
+      const completeness = dimMap.completeness || 0;
+      const logicalFlow = dimMap.logical_flow || 0;
+      const factualAcc = dimMap.factual_accuracy || 0;
+      const format = dimMap.format_consistency || 0;
+      const readability = dimMap.readability || 0;
+
+      // 稳定性：基于时间线分析
+      let stability = 85;
+      if (da?.timeline_analysis?.issues?.length) {
+        stability = Math.max(20, 85 - da.timeline_analysis.issues.length * 18);
+      }
+
+      // 真实性：基于逻辑矛盾
+      let authenticity = 90;
+      if (da?.contradiction_analysis?.claims?.length) {
+        authenticity = Math.max(20, 90 - da.contradiction_analysis.claims.length * 20);
+      }
+
+      // 风险控制：基于风险统计
+      const riskPenalty = (rs.critical || 0) * 25 + (rs.high || 0) * 15 + (rs.medium || 0) * 8 + (rs.low || 0) * 3;
+      const riskControl = Math.max(0, 100 - riskPenalty);
+
+      // AI 可信度：基于水分指数（反转）
+      let aiTrust = 85;
+      if (da?.ai_trace_analysis?.ai_score != null) {
+        aiTrust = 100 - da.ai_trace_analysis.ai_score;
+      }
+
+      const indicatorNames = ['信息完整', '排版规范', '时间线稳定', '逻辑一致', '事实准确', '真实性', '风险控制', 'AI可信度'];
+      const values = [completeness, format, stability, logicalFlow, factualAcc, authenticity, riskControl, aiTrust];
+
+      chart.setOption({
+        radar: {
+          indicator: indicatorNames.map(name => ({ name, max: 100 })),
+          shape: 'polygon',
+          radius: '70%',
+          splitNumber: 4,
+          axisName: { color: '#6b7280', fontSize: 10 },
+          splitArea: { areaStyle: { color: ['#f9fafb', '#f3f4f6', '#e5e7eb', '#d1d5db'] } },
+          splitLine: { lineStyle: { color: '#e5e7eb' } },
+          axisLine: { lineStyle: { color: '#d1d5db' } },
+        },
+        series: [{
+          type: 'radar',
+          data: [{
+            value: values,
+            areaStyle: {
+              color: new echarts.graphic.RadialGradient(0.5, 0.5, 1, [
+                { offset: 0, color: 'rgba(59,130,246,0.35)' },
+                { offset: 1, color: 'rgba(59,130,246,0.05)' }
+              ])
+            },
+            lineStyle: { color: '#3b82f6', width: 2 },
+            itemStyle: { color: '#3b82f6' },
+            symbol: 'circle',
+            symbolSize: 5,
+          }]
+        }],
+        tooltip: {
+          trigger: 'item',
+          formatter: (params) => {
+            return indicatorNames.map((n, i) => `${n}: <b>${params.value[i]}</b>`).join('<br/>');
+          }
+        }
+      });
+
+      const resizeObs = new ResizeObserver(() => chart.resize());
+      resizeObs.observe(el);
+    }
+
+    const currentPage = computed(() => state.currentTask?.pages?.[state.selectedPageIndex]);
+    const sortedRisks = computed(() => {
+      const order = { critical: 0, high: 1, medium: 2, low: 3 };
+      return [...state.risks].sort((a, b) => (order[a.category] || 99) - (order[b.category] || 99));
+    });
+
+    // ── 轮询 ──
+    function startPolling(taskId) {
+      stopPolling();
+      state.pollTimer = setInterval(async () => {
+        try {
+          const task = await getTask(taskId);
+          state.currentTask = task;
+          if (['completed', 'failed', 'cancelled'].includes(task.status)) {
+            stopPolling();
+            if (task.status === 'completed') {
+              const [riskData, reportData] = await Promise.all([getRisks(taskId), getReport(taskId)]);
+              state.risks = riskData.risks || [];
+              state.report = reportData;
+            }
+          }
+        } catch (e) { console.error('Poll error:', e); }
+      }, 1500);
+    }
+    function stopPolling() {
+      if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
+    }
+
+    function startScreeningPoll(batchId) {
+      stopScreeningPoll();
+      state.screeningPollTimer = setInterval(async () => {
+        try {
+          const status = await getScreeningStatus(batchId);
+          state.screeningStatus = status.status;
+          state.screeningProgress = status.progress;
+          state.screeningProgressMsg = status.progress_message;
+          state.screeningPassedCount = status.passed_count;
+          state.screeningFailedCount = status.failed_count;
+          state.screeningTime = status.screening_time;
+          if (['completed', 'failed', 'cancelled'].includes(status.status)) {
+            stopScreeningPoll();
+            const results = await getScreeningResults(batchId);
+            state.screeningResults = results.results || [];
+            state.screeningPassedCount = results.passed_count;
+            state.screeningFailedCount = results.failed_count;
+          }
+        } catch (e) { console.error('Screening poll error:', e); }
+      }, 2000);
+    }
+    function stopScreeningPoll() {
+      if (state.screeningPollTimer) { clearInterval(state.screeningPollTimer); state.screeningPollTimer = null; }
+    }
+
+    async function cancelScreening() {
+      if (!state.screeningBatchId) return;
+      state.isCancellingScreening = true;
+      try {
+        await cancelScreeningApi(state.screeningBatchId);
+        notify('已发送取消请求', 'info');
+      } catch (e) { notify(e.message, 'error'); }
+      finally { state.isCancellingScreening = false; }
+    }
+
+    // ── 导航 ──
+    function navigate(view) {
+      stopPolling();
+      stopScreeningPoll();
+      state.currentView = view;
+      if (view === 'tasks') loadTasks();
+      if (view === 'upload') { state.currentTask = null; state.currentTaskId = null; state.uploadFile = null; state.letterResult = null; state.layoutResult = null; state.densityResult = null; }
+      if (view === 'screening' || view === 'talent-pool') { loadPositions(); if (view === 'talent-pool') loadTalentPool(); }
+    }
+
+    async function loadTasks() {
+      state.isLoadingTasks = true;
+      try { const data = await listTasks(); state.tasks = data.tasks || []; }
+      catch (e) { notify('加载失败', 'error'); }
+      finally { state.isLoadingTasks = false; }
+    }
+
+    async function openTask(task) {
+      state.currentTaskId = task.task_id;
+      state.currentTask = task;
+      state.selectedPageIndex = 0;
+      state.currentView = 'review';
+      if (task.status === 'completed') {
+        const [riskData, reportData] = await Promise.all([getRisks(task.task_id), getReport(task.task_id)]);
+        state.risks = riskData.risks || [];
+        state.report = reportData;
+      } else if (['pending', 'running'].includes(task.status)) {
+        startPolling(task.task_id);
+      }
+    }
+
+    // ── 单份审查 ──
+    async function submitReview() {
+      if (!state.uploadFile) return;
+      state.isSubmitting = true;
+      try {
+        const data = await uploadDocument(state.uploadFile);
+        state.currentTaskId = data.task_id;
+        state.currentTask = { task_id: data.task_id, status: 'pending', filename: state.uploadFile.name, pages: [] };
+        state.selectedPageIndex = 0;
+        state.risks = [];
+        state.report = null;
+        state.currentView = 'review';
+        startPolling(data.task_id);
+        notify('简历已上传，正在审查...', 'success');
+      } catch (e) { notify(e.message, 'error'); }
+      finally { state.isSubmitting = false; }
+    }
+
+    function handleDrop(e) {
+      state.uploadDragOver = false;
+      const files = e.dataTransfer.files;
+      if (files.length > 0) {
+        const name = files[0].name.toLowerCase();
+        if (name.endsWith('.docx') || name.endsWith('.pdf')) { state.uploadFile = files[0]; }
+        else { notify('请上传 .docx 或 .pdf 格式的文件', 'error'); }
+      }
+    }
+
+    async function cancelTask() {
+      if (!state.currentTaskId || state.isCancelling) return;
+      state.isCancelling = true;
+      try {
+        await fetch(`/api/tasks/${state.currentTaskId}/cancel`, { method: 'POST' });
+        if (state.currentTask) state.currentTask.status = 'cancelled';
+        stopPolling();
+        notify('已取消', 'success');
+      } catch (e) { notify('取消失败', 'error'); }
+      finally { state.isCancelling = false; }
+    }
+
+    async function deleteTask(taskId) {
+      if (!confirm('确定删除此审查记录？')) return;
+      try {
+        await fetch(`/api/tasks/${taskId}`, { method: 'DELETE' });
+        state.tasks = state.tasks.filter(t => t.task_id !== taskId);
+        notify('已删除', 'success');
+      } catch (e) { notify('删除失败', 'error'); }
+    }
+
+    // ── 批量筛选 ──
+    function handleBatchDrop(e) {
+      state.batchDragOver = false;
+      const files = Array.from(e.dataTransfer.files).filter(f => f.name.toLowerCase().endsWith('.docx') || f.name.toLowerCase().endsWith('.pdf'));
+      if (files.length > 0) state.batchFiles.push(...files);
+      else notify('请上传 .docx 或 .pdf 格式文件', 'error');
+    }
+    function handleBatchSelect(e) {
+      const files = Array.from(e.target.files).filter(f => f.name.toLowerCase().endsWith('.docx') || f.name.toLowerCase().endsWith('.pdf'));
+      state.batchFiles.push(...files);
+    }
+
+    async function submitBatchScreening() {
+      if (state.batchFiles.length === 0) return;
+      state.isSubmitting = true;
+      try {
+        const criteria = { ...state.screeningCriteria };
+        if (state.selectedPosition) {
+          criteria.position_name = state.selectedPosition;
+        }
+        if (state.screeningKeywords.trim()) {
+          criteria.keywords = state.screeningKeywords.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+        }
+        criteria.max_workers = state.screeningMaxWorkers || 5;
+        const data = await batchUploadScreening(state.batchFiles, criteria);
+        state.screeningBatchId = data.batch_id;
+        state.screeningStatus = data.status;
+        state.screeningProgress = 0;
+        state.screeningResults = [];
+        startScreeningPoll(data.batch_id);
+        notify(`已提交 ${data.total_files} 份简历进行筛选`, 'success');
+      } catch (e) { notify(e.message, 'error'); }
+      finally { state.isSubmitting = false; }
+    }
+
+    async function confirmScreening() {
+      if (!state.screeningBatchId) return;
+      try {
+        const data = await confirmScreeningApi(state.screeningBatchId);
+        notify(`已将 ${data.confirmed_count} 位候选人加入人才库`, 'success');
+      } catch (e) { notify(e.message, 'error'); }
+    }
+
+    function formatSeconds(seconds) {
+      if (seconds == null) return '—';
+      if (seconds < 60) return seconds + ' 秒';
+      const m = Math.floor(seconds / 60);
+      const s = seconds % 60;
+      return s > 0 ? `${m} 分 ${s} 秒` : `${m} 分钟`;
+    }
+
+    async function loadPositions() {
+      try {
+        const data = await loadPositionsApi();
+        state.availablePositions = data.positions || [];
+      } catch (e) { console.error('Load positions error:', e); }
+    }
+
+    async function createPosition() {
+      const np = state.newPosition;
+      if (!np.name.trim()) { notify('请输入岗位名称', 'error'); return; }
+      try {
+        const pos = {
+          name: np.name.trim(),
+          required_skills: np.required_skills.split(/[,，]/).map(s => s.trim()).filter(Boolean),
+          preferred_skills: np.preferred_skills.split(/[,，]/).map(s => s.trim()).filter(Boolean),
+          min_education: np.min_education,
+          min_work_years: np.min_work_years,
+          keywords: np.keywords.split(/[,，]/).map(s => s.trim()).filter(Boolean),
+        };
+        if (state.editingPositionName) {
+          await updatePositionApi(state.editingPositionName, pos);
+          notify(`岗位"${pos.name}"已更新`, 'success');
+        } else {
+          await createPositionApi(pos);
+          notify(`岗位"${pos.name}"已创建`, 'success');
+        }
+        state.newPosition = { name: '', required_skills: '', preferred_skills: '', min_education: '本科', min_work_years: 1, keywords: '' };
+        state.editingPositionName = '';
+        state.showCreatePosition = false;
+        await loadPositions();
+      } catch (e) { notify(e.message, 'error'); }
+    }
+
+    function editPosition(pos) {
+      state.editingPositionName = pos.name;
+      state.newPosition = {
+        name: pos.name,
+        required_skills: (pos.required_skills || []).join(', '),
+        preferred_skills: (pos.preferred_skills || []).join(', '),
+        min_education: pos.min_education || '',
+        min_work_years: pos.min_work_years || 0,
+        keywords: (pos.keywords || []).join(', '),
+      };
+      state.showCreatePosition = true;
+    }
+
+    function cancelEditPosition() {
+      state.editingPositionName = '';
+      state.newPosition = { name: '', required_skills: '', preferred_skills: '', min_education: '本科', min_work_years: 1, keywords: '' };
+      state.showCreatePosition = false;
+    }
+
+    async function deletePosition(name, isCustom) {
+      if (!isCustom) { notify('内置岗位不可删除', 'error'); return; }
+      if (!confirm(`确定删除岗位"${name}"？`)) return;
+      try {
+        await deletePositionApi(name);
+        notify(`岗位"${name}"已删除`, 'success');
+        if (state.selectedPosition === name) state.selectedPosition = '';
+        if (state.editingPositionName === name) cancelEditPosition();
+        await loadPositions();
+      } catch (e) { notify(e.message, 'error'); }
+    }
+
+    function resetScreening() {
+      stopScreeningPoll();
+      state.screeningBatchId = null;
+      state.screeningStatus = '';
+      state.screeningProgress = 0;
+      state.screeningResults = [];
+      state.batchFiles = [];
+    }
+
+    // ── 人才库 ──
+    async function loadTalentPool() {
+      state.tpLoading = true;
+      try {
+        const data = await listTalentPool(state.tpFilters);
+        state.tpCandidates = data.candidates || [];
+        state.tpTotal = data.total || 0;
+      } catch (e) { notify('加载人才库失败', 'error'); }
+      finally { state.tpLoading = false; }
+    }
+
+    async function addTag(candidate) {
+      const tag = prompt('输入标签:');
+      if (!tag || !tag.trim()) return;
+      const tags = [...(candidate.tags || []), tag.trim()];
+      try {
+        const updated = await updateCandidate(candidate.id, { tags });
+        candidate.tags = updated.tags;
+      } catch (e) { notify('添加标签失败', 'error'); }
+    }
+
+    async function removeTag(candidate, tag) {
+      const tags = (candidate.tags || []).filter(t => t !== tag);
+      try {
+        const updated = await updateCandidate(candidate.id, { tags });
+        candidate.tags = updated.tags;
+      } catch (e) { notify('移除标签失败', 'error'); }
+    }
+
+    async function updateNotes(candidate, notes) {
+      try { await updateCandidate(candidate.id, { notes }); }
+      catch (e) { /* silent */ }
+    }
+
+    async function deleteCandidate(id) {
+      if (!confirm('确定从人才库移除此候选人？')) return;
+      try {
+        await deleteCandidateApi(id);
+        state.tpCandidates = state.tpCandidates.filter(c => c.id !== id);
+        state.tpTotal--;
+        notify('已移除', 'success');
+      } catch (e) { notify('移除失败', 'error'); }
+    }
+
+    function exportTalentPool() {
+      const params = new URLSearchParams(state.tpFilters);
+      window.open(`/api/talent-pool/export?${params}`, '_blank');
+    }
+
+    // Tab 可见性
+    function handleVisibility() {
+      if (document.hidden) { stopPolling(); stopScreeningPoll(); }
+      else {
+        if (state.currentTaskId && ['pending', 'running'].includes(state.currentTask?.status)) startPolling(state.currentTaskId);
+        if (state.screeningBatchId && ['pending', 'running'].includes(state.screeningStatus)) startScreeningPoll(state.screeningBatchId);
+      }
+    }
+
+    watch(() => state.report, () => { nextTick(() => renderRadarChart()); });
+    onMounted(() => { document.addEventListener('visibilitychange', handleVisibility); });
+    onUnmounted(() => { stopPolling(); stopScreeningPoll(); document.removeEventListener('visibilitychange', handleVisibility); });
+
+    return {
+      state, notification,
+      statusLabel, statusBadgeClass,
+      riskLabel, riskBadgeClass, riskTextColor, riskDotClass, riskBorderClass,
+      scoreColor, formatTime, formatDuration, formatSeconds, formatFileSize, aiScoreColor,
+      currentPage, sortedRisks,
+      navigate, loadTasks, openTask, submitReview, handleDrop,
+      cancelTask, deleteTask, notify, generateLetter, generateInterviewGuide, copyLetter, runLayoutAnalysis, runDensityAnalysis,
+      handleBatchDrop, handleBatchSelect, submitBatchScreening,
+      confirmScreening, cancelScreening, resetScreening, createPosition, editPosition, cancelEditPosition, deletePosition,
+      loadTalentPool, addTag, removeTag, updateNotes, deleteCandidate, exportTalentPool,
+    };
+  },
+});
+
+app.mount('#app');
+</script>
+</body>
+</html>

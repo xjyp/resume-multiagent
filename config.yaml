@@ -1,0 +1,61 @@
+models:
+  text:
+    model: "qwen-plus"
+    base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    temperature: 0.7
+    max_tokens: 8192
+  vision:
+    model: "qwen-vl-plus"
+    base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    temperature: 0.3
+    max_tokens: 4096
+
+review:
+  dimensions:
+    - name: spelling_grammar
+      label: "拼写语法"
+      weight: 0.20
+    - name: format_consistency
+      label: "格式一致性"
+      weight: 0.15
+    - name: completeness
+      label: "完整性"
+      weight: 0.15
+    - name: logical_flow
+      label: "逻辑连贯"
+      weight: 0.10
+    - name: factual_accuracy
+      label: "事实准确"
+      weight: 0.10
+    - name: risk_compliance
+      label: "风险合规"
+      weight: 0.10
+    - name: readability
+      label: "可读性"
+      weight: 0.05
+    - name: data_accuracy
+      label: "数据准确"
+      weight: 0.05
+    - name: terminology
+      label: "术语一致"
+      weight: 0.05
+    - name: professional_tone
+      label: "专业措辞"
+      weight: 0.05
+  score_threshold: 80
+
+review_modes:
+  resume:
+    label: "HR提效·简历审查"
+    description: "自动审查简历中的错别字、格式问题、逻辑漏洞、敏感信息泄露"
+    required_sections: ["个人信息", "教育背景", "工作经历", "技能"]
+
+output:
+  base_dir: "./output"
+  screenshot_format: "PNG"
+  screenshot_width: 1920
+  screenshot_height: 1080
+  dpi: 200
+
+screening:
+  max_workers: 5

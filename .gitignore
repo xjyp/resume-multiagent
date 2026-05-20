@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# 虚拟环境
+ppt_agent_env/
+venv/
+.venv/
+
+# 环境变量（包含 API Key）
+.env
+
+# 数据库
+*.db
+
+# 输出目录
+output/
+
+# 数据目录
+data/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Claude
+.claude/

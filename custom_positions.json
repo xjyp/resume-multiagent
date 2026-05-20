@@ -1,0 +1,36 @@
+[
+  {
+    "name": "算法工程师",
+    "description": "",
+    "required_skills": [
+      "LLM微调、LLM训练"
+    ],
+    "preferred_skills": [],
+    "min_education": "本科",
+    "min_work_years": 1.0,
+    "keywords": [],
+    "is_custom": true
+  },
+  {
+    "name": "Java开发工程师",
+    "description": "负责Java后端系统开发与维护",
+    "required_skills": [
+      "Java",
+      "Spring Boot",
+      "MySQL",
+      "Redis"
+    ],
+    "preferred_skills": [
+      "Docker",
+      "微服务",
+      "K8s"
+    ],
+    "min_education": "本科",
+    "min_work_years": 3.0,
+    "keywords": [
+      "Java",
+      "后端"
+    ],
+    "is_custom": true
+  }
+]

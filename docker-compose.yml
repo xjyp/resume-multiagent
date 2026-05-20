@@ -1,0 +1,18 @@
+services:
+  resume-agent:
+    build: .
+    container_name: resume-agent
+    ports:
+      - "8000:8000"
+    environment:
+      - DASHSCOPE_API_KEY=${DASHSCOPE_API_KEY}
+      - OUTLINE_MODEL=${OUTLINE_MODEL:-qwen-plus}
+      - REVIEWER_MODEL=${REVIEWER_MODEL:-qwen-vl-plus}
+      - MINIMAX_API_KEY=${MINIMAX_API_KEY}
+      - DATABASE_URL=sqlite:///./data/resume_agent.db
+      - REDIS_URL=redis://localhost:6379/0
+      - CORS_ORIGINS=*
+    volumes:
+      - ./data:/app/data
+      - ./output:/app/output
+    restart: unless-stopped

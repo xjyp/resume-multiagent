@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+*.pyo
+.git/
+.gitignore
+*.md
+output/
+data/
+venv/
+.venv/
+ppt_agent_env/
+*.egg-info/
+*.tar.gz
+scripts/
+*.db
+ppt_agent_env/
+.claude/

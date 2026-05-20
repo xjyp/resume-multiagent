@@ -1,0 +1,51 @@
+# 预定义岗位模板 — 批量筛选时可选的目标岗位
+# HR 也可通过界面新建自定义岗位（存储在 custom_positions.json）
+
+positions:
+  - name: "Java开发工程师"
+    description: "负责Java后端系统开发与维护"
+    required_skills: ["Java", "Spring", "MySQL"]
+    preferred_skills: ["Redis", "Docker", "微服务"]
+    min_education: "本科"
+    min_work_years: 2
+    keywords: ["Java", "后端"]
+
+  - name: "产品经理"
+    description: "负责产品规划、需求分析与项目推进"
+    required_skills: ["需求分析", "项目管理"]
+    preferred_skills: ["数据分析", "SQL", "用户研究"]
+    min_education: "本科"
+    min_work_years: 1
+    keywords: ["产品", "PRD", "需求"]
+
+  - name: "前端开发工程师"
+    description: "负责Web前端开发与交互实现"
+    required_skills: ["JavaScript", "React", "CSS"]
+    preferred_skills: ["TypeScript", "Vue", "Webpack"]
+    min_education: "本科"
+    min_work_years: 1
+    keywords: ["前端", "React", "Vue"]
+
+  - name: "数据分析师"
+    description: "负责数据分析、建模与报表"
+    required_skills: ["Python", "SQL", "Excel"]
+    preferred_skills: ["Tableau", "Power BI", "统计学"]
+    min_education: "本科"
+    min_work_years: 1
+    keywords: ["数据分析", "报表", "统计"]
+
+  - name: "UI设计师"
+    description: "负责产品界面设计与交互原型"
+    required_skills: ["Figma", "Photoshop"]
+    preferred_skills: ["交互设计", "动效设计", "Sketch"]
+    min_education: "本科"
+    min_work_years: 0
+    keywords: ["UI", "设计", "视觉"]
+
+  - name: "Python开发工程师"
+    description: "负责Python后端或数据处理开发"
+    required_skills: ["Python", "Django"]
+    preferred_skills: ["Flask", "Celery", "数据分析"]
+    min_education: "本科"
+    min_work_years: 1
+    keywords: ["Python", "后端", "数据处理"]
